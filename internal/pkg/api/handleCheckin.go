@@ -403,6 +403,9 @@ func (ct *CheckinT) validateRequest(zlog zerolog.Logger, w http.ResponseWriter, 
 	if len(req.Message) == 0 {
 		zlog.Warn().Msg("checkin request method is empty.")
 	}
+	if req.PolicyFormat != nil && !req.PolicyFormat.Valid() {
+		return val, &BadRequestErr{msg: `policy_format must be omitted or set to "params"`}
+	}
 
 	var pDur time.Duration
 	var err error
@@ -632,7 +635,7 @@ func (ct *CheckinT) ProcessRequest(zlog zerolog.Logger, w http.ResponseWriter, r
 			// policyCh is nil for pending-uninstall agents (no subscription), so
 			// this case never fires for them and policy changes are not delivered.
 			case policy := <-policyCh:
-				actionResp, update, err := processPolicy(ctx, zlog, ct.bulker, agent, policy, ct.cfg.Features.EvaluateConditions.AgentID, ct.outputSecretCandidateCollector)
+				actionResp, update, err := processPolicy(ctx, zlog, ct.bulker, agent, policy, ct.cfg.Features.EvaluateConditions.AgentID, ct.outputSecretCandidateCollector, withPolicyFormat(req.PolicyFormat))
 				if err != nil {
 					span.End()
 					return fmt.Errorf("processPolicy: %w", err)
@@ -1277,7 +1280,19 @@ func convertActions(zlog zerolog.Logger, agentID string, actions []model.Action)
 //   - Generate and update default ApiKey if roles have changed.
 //   - Rewrite the policy for delivery to the agent injecting the key material.
 //   - Return the agent document fields to write once the policy is sent.
-func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, agent *model.Agent, pp *policy.ParsedPolicy, evalAgentIDConditions bool, secretCandidateCollector policy.OutputSecretCandidateCollector) (*Action, bulk.UpdateFields, error) {
+//
+// The policy format comes from the check-in (withPolicyFormat). Without it, or with a
+// nil format, the policy is the compiled policy. The params format gives the agentless
+// params with secrets resolved, and none of the compiled sections: no inputs and no
+// OTel sections (receivers, processors, connectors, extensions, exporters, service).
+// It never falls back to them: a policy doc without params gives a policy with no
+// params and no compiled sections. Outputs are prepared the same way for both formats.
+func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, agent *model.Agent, pp *policy.ParsedPolicy, evalAgentIDConditions bool, secretCandidateCollector policy.OutputSecretCandidateCollector, opts ...processPolicyOpt) (*Action, bulk.UpdateFields, error) {
+	var o processPolicyOpts
+	for _, opt := range opts {
+		opt(&o)
+	}
+	wantParams := o.format != nil && *o.format == PolicyFormatParams
 	var links []apm.SpanLink = nil // set to a nil array to preserve default behaviour if no policy links are found
 	if err := pp.Links.Trace.Validate(); err == nil {
 		links = []apm.SpanLink{pp.Links}
@@ -1289,6 +1304,10 @@ func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, a
 		Int64(ecs.RevisionIdx, pp.Policy.RevisionIdx).
 		Str(LogPolicyID, pp.Policy.PolicyID).
 		Logger()
+	if wantParams {
+		zlog = zlog.With().Str(logPolicyFormat, string(PolicyFormatParams)).Logger()
+		span.Context.SetLabel(logPolicyFormat, string(PolicyFormatParams))
+	}
 
 	if len(pp.Policy.Data.Outputs) == 0 {
 		return nil, nil, ErrNoPolicyOutput
@@ -1333,6 +1352,13 @@ func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, a
 			})
 		}
 	}
+	if wantParams {
+		dropCompiledSections(pp)
+		if pp.AgentlessParams == nil {
+			zlog.Debug().Msg("policy_format params asked, but the policy has no agentless_params")
+		}
+	}
+
 	// Prepare OTel exporters from the information in outputs.
 	if err := prepareOTelExporters(pp.Policy.Data.Outputs, pp.Policy.Data.Exporters); err != nil {
 		return nil, nil, fmt.Errorf("failed to prepare OTel exporters: %w", err)
@@ -1354,11 +1380,13 @@ func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, a
 		})
 	}
 
-	// Use the secret-substituted inputs, minus those pinned to other agents
-	// unless disabled by the evaluate_conditions.agent_id feature flag.
-	pp.Policy.Data.Inputs = pp.Inputs
-	if evalAgentIDConditions {
-		pp.Policy.Data.Inputs, pp.SecretKeys = policy.FilterInputsForAgent(pp.Inputs, pp.SecretKeys, agent.Id)
+	if !wantParams {
+		// Use the secret-substituted inputs, minus those pinned to other agents
+		// unless disabled by the evaluate_conditions.agent_id feature flag.
+		pp.Policy.Data.Inputs = pp.Inputs
+		if evalAgentIDConditions {
+			pp.Policy.Data.Inputs, pp.SecretKeys = policy.FilterInputsForAgent(pp.Inputs, pp.SecretKeys, agent.Id)
+		}
 	}
 
 	// Add the agent tags to the policy.
@@ -1381,6 +1409,9 @@ func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, a
 	slices.Sort(pp.SecretKeys)
 	keys := slices.Compact(pp.SecretKeys)
 	d.SecretPaths = keys
+	if wantParams {
+		d.AgentlessParams = pp.AgentlessParams
+	}
 	ad := Action_Data{}
 	err = ad.FromActionPolicyChange(ActionPolicyChange{d})
 	if err != nil {
@@ -1397,6 +1428,52 @@ func processPolicy(ctx context.Context, zlog zerolog.Logger, bulker bulk.Bulk, a
 	}
 
 	return &resp, agentUpdate, nil
+}
+
+// logPolicyFormat is the log field and span label of the policy format served.
+const logPolicyFormat = "fleet.policy_format"
+
+// compiledSectionNames are the sections of the policy data that Kibana compiles
+// from the package inputs. The params form sends none of them.
+var compiledSectionNames = []string{
+	policy.FieldInputs, "receivers", "processors", "connectors", "extensions", "exporters", "service",
+}
+
+// dropCompiledSections turns pp into the params form: it removes the compiled
+// sections and the secret paths under them, and adds the secret paths of the params.
+func dropCompiledSections(pp *policy.ParsedPolicy) {
+	d := pp.Policy.Data
+	d.Inputs = nil
+	d.Receivers = nil
+	d.Processors = nil
+	d.Connectors = nil
+	d.Extensions = nil
+	d.Exporters = nil
+	d.Service = nil
+	pp.SecretKeys = slices.DeleteFunc(pp.SecretKeys, func(key string) bool {
+		for _, name := range compiledSectionNames {
+			if strings.HasPrefix(key, name+".") {
+				return true
+			}
+		}
+		return false
+	})
+	pp.SecretKeys = append(pp.SecretKeys, pp.AgentlessParamsSecretKeys...)
+}
+
+// processPolicyOpts holds the optional arguments of processPolicy. They are options
+// so that the existing callers and tests of processPolicy stay unchanged.
+type processPolicyOpts struct {
+	format *CheckinRequestPolicyFormat
+}
+
+type processPolicyOpt func(*processPolicyOpts)
+
+// withPolicyFormat sets the policy format the check-in asked for.
+func withPolicyFormat(format *CheckinRequestPolicyFormat) processPolicyOpt {
+	return func(o *processPolicyOpts) {
+		o.format = format
+	}
 }
 
 // prepareOTelExporters prepares OTel exporters by copying credentials and potentially other

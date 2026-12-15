@@ -461,6 +461,17 @@ components:
           format: int64
         upgrade:
           $ref: "#/components/schemas/upgrade_information"
+        policy_format:
+          description: |
+            The format of the policy in a POLICY_CHANGE action.
+            Omitted: the compiled policy.
+            params: the policy carries agentless_params, with secrets resolved, and no
+            compiled sections (no inputs and no OTel sections).
+          type: string
+          enum:
+            - params
+          x-enum-varnames:
+            - PolicyFormatParams
     actionSignature:
       description: Optional action signing data.
       type: object
@@ -664,6 +675,15 @@ components:
         fleet:
           description: Agent configuration to describe how to connect to fleet-server.
           type: object
+          x-go-type-skip-optional-pointer: true
+        agentless_params:
+          description: |
+            The params of an agentless policy: the values the user entered for the
+            package, as stored in the policy doc. Fleet Server resolves their secrets
+            before it sends them. Sent only when the check-in sets policy_format to params.
+            Fleet Server passes on any JSON value.
+          type: object
+          x-go-type: json.RawMessage
           x-go-type-skip-optional-pointer: true
     otelConfigService:
       description: OTel collector pipelines setup.

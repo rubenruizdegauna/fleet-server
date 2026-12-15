@@ -1,0 +1,125 @@
+{
+  "ack_token": "",
+  "action": "checkin",
+  "actions": [
+    {
+      "agent_id": "fake-agent-0001",
+      "created_at": "2026-12-14T09:00:00.000Z",
+      "id": "policy:policy-aws-cloudtrail-0001:3",
+      "input_type": "",
+      "type": "POLICY_CHANGE",
+      "data": {
+        "policy": {
+          "id": "policy-aws-cloudtrail-0001",
+          "revision": 3,
+          "agent": {
+            "download": {
+              "sourceURI": "https://artifacts.elastic.co/downloads/"
+            },
+            "features": {},
+            "protection": {
+              "enabled": false
+            }
+          },
+          "fleet": {
+            "hosts": [
+              "https://fleet.example:443"
+            ]
+          },
+          "outputs": {
+            "default": {
+              "type": "elasticsearch",
+              "hosts": [
+                "https://es.example:443"
+              ],
+              "api_key": "fake-api-key-id:fake-minted-api-key",
+              "preset": "balanced"
+            }
+          },
+          "output_permissions": {
+            "default": {
+              "_elastic_agent_checks": {
+                "cluster": [
+                  "monitor"
+                ]
+              },
+              "11111111-2222-4333-8444-555555555555": {
+                "indices": [
+                  {
+                    "names": [
+                      "logs-aws.cloudtrail-default"
+                    ],
+                    "privileges": [
+                      "auto_configure",
+                      "create_doc"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "secret_paths": [
+            "inputs.0.streams.0.access_key_id",
+            "inputs.0.streams.0.secret_access_key"
+          ],
+          "inputs": [
+            {
+              "id": "aws-s3-cloudtrail-11111111-2222-4333-8444-555555555555",
+              "name": "aws-cloudtrail-1",
+              "revision": 1,
+              "type": "aws-s3",
+              "use_output": "default",
+              "package_policy_id": "11111111-2222-4333-8444-555555555555",
+              "meta": {
+                "package": {
+                  "name": "aws",
+                  "version": "3.9.0",
+                  "policy_template": "cloudtrail"
+                }
+              },
+              "data_stream": {
+                "namespace": "default"
+              },
+              "streams": [
+                {
+                  "id": "aws-s3-aws.cloudtrail-11111111-2222-4333-8444-555555555555",
+                  "data_stream": {
+                    "type": "logs",
+                    "dataset": "aws.cloudtrail"
+                  },
+                  "queue_url": "https://sqs.eu-west-1.amazonaws.com/123456789012/cloudtrail-queue",
+                  "access_key_id": "fake-access-key-id",
+                  "secret_access_key": "fake-secret-access-key",
+                  "role_arn": "arn:aws:iam::123456789012:role/elastic-reader",
+                  "number_of_workers": 5,
+                  "visibility_timeout": "300s",
+                  "api_timeout": "120s",
+                  "expand_event_list_from_field": "Records",
+                  "content_type": "application/json",
+                  "file_selectors": [
+                    {
+                      "regex": "/CloudTrail/",
+                      "expand_event_list_from_field": "Records"
+                    },
+                    {
+                      "regex": "/CloudTrail-Digest/"
+                    },
+                    {
+                      "regex": "/CloudTrail-Insight/",
+                      "expand_event_list_from_field": "Records"
+                    }
+                  ],
+                  "tags": [
+                    "forwarded",
+                    "aws-cloudtrail"
+                  ],
+                  "publisher_pipeline.disable_host": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

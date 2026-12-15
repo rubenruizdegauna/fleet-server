@@ -1,0 +1,280 @@
+{
+  "@timestamp": "2026-12-14T09:00:00.000Z",
+  "policy_id": "policy-aws-cloudtrail-0001",
+  "revision_idx": 3,
+  "coordinator_idx": 1,
+  "default_fleet_server": false,
+  "data": {
+    "id": "policy-aws-cloudtrail-0001",
+    "revision": 3,
+    "agent": {
+      "download": {
+        "sourceURI": "https://artifacts.elastic.co/downloads/"
+      },
+      "features": {},
+      "protection": {
+        "enabled": false
+      }
+    },
+    "fleet": {
+      "hosts": [
+        "https://fleet.example:443"
+      ]
+    },
+    "outputs": {
+      "default": {
+        "type": "elasticsearch",
+        "hosts": [
+          "https://es.example:443"
+        ],
+        "preset": "balanced"
+      }
+    },
+    "output_permissions": {
+      "default": {
+        "_elastic_agent_checks": {
+          "cluster": [
+            "monitor"
+          ]
+        },
+        "11111111-2222-4333-8444-555555555555": {
+          "indices": [
+            {
+              "names": [
+                "logs-aws.cloudtrail-default"
+              ],
+              "privileges": [
+                "auto_configure",
+                "create_doc"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "inputs": [
+      {
+        "id": "aws-s3-cloudtrail-11111111-2222-4333-8444-555555555555",
+        "name": "aws-cloudtrail-1",
+        "revision": 1,
+        "type": "aws-s3",
+        "use_output": "default",
+        "package_policy_id": "11111111-2222-4333-8444-555555555555",
+        "meta": {
+          "package": {
+            "name": "aws",
+            "version": "3.9.0",
+            "policy_template": "cloudtrail"
+          }
+        },
+        "data_stream": {
+          "namespace": "default"
+        },
+        "streams": [
+          {
+            "id": "aws-s3-aws.cloudtrail-11111111-2222-4333-8444-555555555555",
+            "data_stream": {
+              "type": "logs",
+              "dataset": "aws.cloudtrail"
+            },
+            "queue_url": "https://sqs.eu-west-1.amazonaws.com/123456789012/cloudtrail-queue",
+            "access_key_id": "$co.elastic.secret{fake-secret-id-access-key-id-0001}",
+            "secret_access_key": "$co.elastic.secret{fake-secret-id-secret-access-key-0001}",
+            "role_arn": "arn:aws:iam::123456789012:role/elastic-reader",
+            "number_of_workers": 5,
+            "visibility_timeout": "300s",
+            "api_timeout": "120s",
+            "expand_event_list_from_field": "Records",
+            "content_type": "application/json",
+            "file_selectors": [
+              {
+                "regex": "/CloudTrail/",
+                "expand_event_list_from_field": "Records"
+              },
+              {
+                "regex": "/CloudTrail-Digest/"
+              },
+              {
+                "regex": "/CloudTrail-Insight/",
+                "expand_event_list_from_field": "Records"
+              }
+            ],
+            "tags": [
+              "forwarded",
+              "aws-cloudtrail"
+            ],
+            "publisher_pipeline.disable_host": true
+          }
+        ]
+      }
+    ],
+    "secret_references": [
+      {
+        "id": "fake-secret-id-access-key-id-0001"
+      },
+      {
+        "id": "fake-secret-id-secret-access-key-0001"
+      }
+    ]
+  },
+  "agentless_params": {
+    "params_version": 1,
+    "policy_id": "policy-aws-cloudtrail-0001",
+    "revision": 3,
+    "package_policy_id": "11111111-2222-4333-8444-555555555555",
+    "enabled": true,
+    "package": {
+      "name": "aws",
+      "version": "3.9.0"
+    },
+    "namespace": "default",
+    "vars": {
+      "access_key_id": {
+        "type": "password",
+        "value": "$co.elastic.secret{fake-secret-id-access-key-id-0001}"
+      },
+      "secret_access_key": {
+        "type": "password",
+        "value": "$co.elastic.secret{fake-secret-id-secret-access-key-0001}"
+      },
+      "session_token": {
+        "type": "password"
+      },
+      "role_arn": {
+        "type": "text",
+        "value": "arn:aws:iam::123456789012:role/elastic-reader"
+      },
+      "default_region": {
+        "type": "text",
+        "value": "",
+        "frozen": true
+      },
+      "proxy_url": {
+        "type": "text"
+      }
+    },
+    "inputs": [
+      {
+        "id": "fake-saved-object-input-id-0001",
+        "type": "aws-s3",
+        "policy_template": "cloudtrail",
+        "enabled": true,
+        "use_output": "default",
+        "vars": {},
+        "streams": [
+          {
+            "id": "aws-s3-aws.cloudtrail-11111111-2222-4333-8444-555555555555",
+            "enabled": true,
+            "data_stream": {
+              "type": "logs",
+              "dataset": "aws.cloudtrail"
+            },
+            "vars": {
+              "collect_s3_logs": {
+                "type": "bool",
+                "value": false
+              },
+              "queue_url": {
+                "type": "text",
+                "value": "https://sqs.eu-west-1.amazonaws.com/123456789012/cloudtrail-queue"
+              },
+              "number_of_workers": {
+                "type": "integer",
+                "value": 5
+              },
+              "visibility_timeout": {
+                "type": "text",
+                "value": "300s"
+              },
+              "api_timeout": {
+                "type": "text",
+                "value": "120s"
+              },
+              "cloudtrail_regex": {
+                "type": "text",
+                "value": "/CloudTrail/"
+              },
+              "cloudtrail_digest_regex": {
+                "type": "text",
+                "value": "/CloudTrail-Digest/"
+              },
+              "cloudtrail_insight_regex": {
+                "type": "text",
+                "value": "/CloudTrail-Insight/"
+              },
+              "tags": {
+                "type": "text",
+                "value": [
+                  "forwarded",
+                  "aws-cloudtrail"
+                ]
+              },
+              "preserve_original_event": {
+                "type": "bool",
+                "value": false
+              },
+              "processors": {
+                "type": "yaml",
+                "value": ""
+              },
+              "custom": {
+                "type": "yaml",
+                "value": null
+              }
+            },
+            "condition": "${host.platform} == 'linux'"
+          }
+        ],
+        "config": {
+          "extra_key": {
+            "type": "text",
+            "value": "fake-extra-value"
+          }
+        }
+      },
+      {
+        "type": "aws-cloudwatch",
+        "policy_template": "cloudtrail",
+        "enabled": false,
+        "use_output": "default",
+        "vars": {},
+        "streams": [
+          {
+            "id": "aws-cloudwatch-aws.cloudtrail-11111111-2222-4333-8444-555555555555",
+            "enabled": false,
+            "data_stream": {
+              "type": "logs",
+              "dataset": "aws.cloudtrail"
+            },
+            "vars": {
+              "log_group_arn": {
+                "type": "text"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "overrides": {
+      "package_policy": {
+        "inputs": {
+          "aws-s3-cloudtrail-11111111-2222-4333-8444-555555555555": {
+            "streams": {
+              "aws-s3-aws.cloudtrail-11111111-2222-4333-8444-555555555555": {
+                "max_number_of_messages": 100
+              }
+            }
+          }
+        }
+      },
+      "agent_policy": {
+        "agent": {
+          "logging": {
+            "level": "debug"
+          }
+        }
+      }
+    },
+    "condition": "${host.platform} == 'linux'"
+  }
+}

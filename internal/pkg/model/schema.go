@@ -476,6 +476,9 @@ type PipelinesItem struct {
 type Policy struct {
 	ESDocument
 
+	// The params of an agentless policy: the values the user entered for the package, with secrets as placeholders. Fleet Server resolves the placeholders when it sends the params. Kept out of data so that it is sent only to a check-in that sets policy_format to params.
+	AgentlessParams json.RawMessage `json:"agentless_params,omitempty"`
+
 	// The coordinator index of the policy
 	CoordinatorIdx int64       `json:"coordinator_idx,omitempty"`
 	Data           *PolicyData `json:"data"`

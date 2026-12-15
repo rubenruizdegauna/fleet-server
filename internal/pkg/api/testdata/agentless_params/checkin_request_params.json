@@ -1,0 +1,8 @@
+{
+  "status": "online",
+  "message": "Running",
+  "agent_policy_id": "policy-aws-cloudtrail-0001",
+  "policy_revision_idx": 0,
+  "poll_timeout": "1m",
+  "policy_format": "params"
+}

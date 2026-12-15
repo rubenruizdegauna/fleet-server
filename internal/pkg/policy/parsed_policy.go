@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/rs/zerolog"
 	"go.elastic.co/apm/v2"
 
 	"github.com/elastic/fleet-server/v7/internal/pkg/bulk"
+	"github.com/elastic/fleet-server/v7/internal/pkg/logger/ecs"
 	"github.com/elastic/fleet-server/v7/internal/pkg/model"
 	"github.com/elastic/fleet-server/v7/internal/pkg/secret"
 	"github.com/elastic/fleet-server/v7/internal/pkg/smap"
@@ -26,6 +28,8 @@ const (
 	FieldOutputFleetServer  = "fleet_server"
 	FieldOutputServiceToken = "service_token"
 	FieldOutputPermissions  = "output_permissions"
+	FieldAgentlessParams    = "agentless_params"
+	FieldInputs             = "inputs"
 )
 
 var (
@@ -56,6 +60,14 @@ type ParsedPolicy struct {
 	Fleet      map[string]any
 	SecretKeys []string
 	Links      apm.SpanLink
+
+	// AgentlessParams are the agentless params of the policy doc with secrets
+	// resolved, nil when the doc has none. Sent only to a check-in that asks
+	// for policy_format params. Never mutated after NewParsedPolicy.
+	AgentlessParams json.RawMessage
+	// AgentlessParamsSecretKeys are the paths of the resolved secrets, relative
+	// to the policy (prefixed with "agentless_params.").
+	AgentlessParamsSecretKeys []string
 }
 
 // Clone returns a copy of pp with independent backing storage for every field
@@ -74,6 +86,9 @@ func (pp *ParsedPolicy) Clone() *ParsedPolicy {
 		Inputs:  slices.Clone(pp.Inputs),
 		Roles:   make(RoleMapT, len(pp.Roles)),
 		Outputs: make(map[string]Output, len(pp.Outputs)),
+		// Read only; see the ParsedPolicy fields.
+		AgentlessParams:           pp.AgentlessParams,
+		AgentlessParamsSecretKeys: pp.AgentlessParamsSecretKeys,
 	}
 	clone.Policy.Data = model.ClonePolicyData(pp.Policy.Data)
 	// Agent and Fleet alias Policy.Data.Agent/Fleet (as set in NewParsedPolicy);
@@ -126,6 +141,16 @@ func NewParsedPolicy(ctx context.Context, bulker bulk.Bulk, p model.Policy) (*Pa
 	defaultName, err := findDefaultOutputName(p.Data.Outputs)
 	if err != nil {
 		return nil, err
+	}
+	// An error in the params must not fail the policy for the agents that get the
+	// compiled policy: the params are dropped, and a params check-in gets none.
+	agentlessParams, agentlessParamsSecretKeys, err := processAgentlessParams(p.AgentlessParams, secretValues)
+	if err != nil {
+		zerolog.Ctx(ctx).Warn().
+			Str(ecs.PolicyID, p.PolicyID).
+			Int64(ecs.RevisionIdx, p.RevisionIdx).
+			Msg("dropping agentless_params that cannot be processed")
+		agentlessParams, agentlessParamsSecretKeys = nil, nil
 	}
 	policyInputs, keys := secret.ProcessInputsSecrets(p.Data, secretValues)
 	secretKeys = append(secretKeys, keys...)
@@ -194,6 +219,9 @@ func NewParsedPolicy(ctx context.Context, bulker bulk.Bulk, p model.Policy) (*Pa
 		Agent:      p.Data.Agent,
 		Fleet:      p.Data.Fleet,
 		SecretKeys: secretKeys,
+
+		AgentlessParams:           agentlessParams,
+		AgentlessParamsSecretKeys: agentlessParamsSecretKeys,
 	}
 
 	if trace := apm.TransactionFromContext(ctx); trace != nil {
@@ -206,6 +234,23 @@ func NewParsedPolicy(ctx context.Context, bulker bulk.Bulk, p model.Policy) (*Pa
 	}
 
 	return pp, nil
+}
+
+// processAgentlessParams resolves the secret placeholders in the agentless params
+// of a policy doc. Absent or null params give nil.
+func processAgentlessParams(params json.RawMessage, secretValues map[string]string) (json.RawMessage, []string, error) {
+	if len(params) == 0 || string(params) == "null" {
+		return nil, nil, nil
+	}
+	resolved, keys, err := secret.ProcessParamsSecrets(params, secretValues)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to replace secrets in agentless_params of policy: %w", err)
+	}
+	paths := make([]string, 0, len(keys))
+	for _, key := range keys {
+		paths = append(paths, FieldAgentlessParams+"."+key)
+	}
+	return resolved, paths, nil
 }
 
 func constructPolicyOutputs(outputs map[string]map[string]any, roles map[string]RoleT, policyID string, revisionIdx int64) (map[string]Output, error) {

@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "check-in response, params form",
+  "description": "A check-in response to a request with policy_format params. Only the POLICY_CHANGE action changes: its policy carries id, revision, outputs and agentless_params, and no compiled inputs and no OTel sections. A client refuses a response with compiled inputs or an OTel section.",
+  "type": "object",
+  "required": [
+    "actions"
+  ],
+  "properties": {
+    "ack_token": {
+      "type": "string"
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    }
+  },
+  "$defs": {
+    "action": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "POLICY_CHANGE"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "policy"
+            ],
+            "properties": {
+              "policy": {
+                "$ref": "#/$defs/policy"
+              }
+            }
+          }
+        }
+      }
+    },
+    "policy": {
+      "description": "Fleet Server may keep the other fields of the policy (agent, fleet, output_permissions, signed). A client ignores them. The OTel sections (receivers, processors, connectors, extensions, exporters, service) are the compiled form of OTel inputs: the params form never carries them, and a client refuses a response that has any of them, null included.",
+      "type": "object",
+      "required": [
+        "id",
+        "revision",
+        "outputs",
+        "agentless_params"
+      ],
+      "properties": {
+        "id": {
+          "description": "Agent policy ID, or <id>#<major.minor> for a version copy.",
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "outputs": {
+          "description": "Fleet Server prepares them and mints the API key, as for the compiled form.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/output"
+          }
+        },
+        "agentless_params": {
+          "description": "Secrets resolved. The schema does not check it: a client refuses a value that still holds $co.elastic.secret{.",
+          "$ref": "agentless_params.schema.json"
+        },
+        "inputs": {
+          "description": "No compiled inputs. Absent, null or empty.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 0
+        },
+        "secret_paths": {
+          "description": "Optional. Dot paths in the policy that hold secret values.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "receivers": false,
+        "processors": false,
+        "connectors": false,
+        "extensions": false,
+        "exporters": false,
+        "service": false
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "type",
+        "hosts",
+        "api_key"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "hosts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "api_key": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

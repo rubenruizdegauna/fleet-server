@@ -137,6 +137,21 @@ func (e AuditUnenrollRequestReason) Valid() bool {
 	}
 }
 
+// Defines values for CheckinRequestPolicyFormat.
+const (
+	PolicyFormatParams CheckinRequestPolicyFormat = "params"
+)
+
+// Valid indicates whether the value is a known member of the CheckinRequestPolicyFormat enum.
+func (e CheckinRequestPolicyFormat) Valid() bool {
+	switch e {
+	case PolicyFormatParams:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckinRequestStatus.
 const (
 	CheckinRequestStatusDegraded     CheckinRequestStatus = "degraded"
@@ -602,6 +617,12 @@ type CheckinRequest struct {
 	// Message State message, may be overridden or use the error message of a failing component.
 	Message string `json:"message"`
 
+	// PolicyFormat The format of the policy in a POLICY_CHANGE action.
+	// Omitted: the compiled policy.
+	// params: the policy carries agentless_params, with secrets resolved, and no
+	// compiled sections (no inputs and no OTel sections).
+	PolicyFormat *CheckinRequestPolicyFormat `json:"policy_format,omitempty"`
+
 	// PolicyRevisionIdx The revision of the policy that the agent is currently running.
 	PolicyRevisionIdx *int64 `json:"policy_revision_idx,omitempty"`
 
@@ -620,6 +641,12 @@ type CheckinRequest struct {
 	// UpgradeDetails Additional details describing the status of an UPGRADE action delivered by the client (agent) on checkin.
 	UpgradeDetails *UpgradeDetails `json:"upgrade_details,omitempty"`
 }
+
+// CheckinRequestPolicyFormat The format of the policy in a POLICY_CHANGE action.
+// Omitted: the compiled policy.
+// params: the policy carries agentless_params, with secrets resolved, and no
+// compiled sections (no inputs and no OTel sections).
+type CheckinRequestPolicyFormat string
 
 // CheckinRequestStatus The agent state, inferred from agent control protocol states.
 type CheckinRequestStatus string
@@ -947,6 +974,12 @@ type OtelConfigService struct {
 type PolicyData struct {
 	// Agent Agent configuration details associated with the policy. May include configuration toggling monitoring, uninstallation protection, etc.
 	Agent map[string]interface{} `json:"agent,omitempty"`
+
+	// AgentlessParams The params of an agentless policy: the values the user entered for the
+	// package, as stored in the policy doc. Fleet Server resolves their secrets
+	// before it sends them. Sent only when the check-in sets policy_format to params.
+	// Fleet Server passes on any JSON value.
+	AgentlessParams json.RawMessage `json:"agentless_params,omitempty"`
 
 	// Connectors OTel collector connectors.
 	Connectors map[string]interface{} `json:"connectors,omitempty"`
