@@ -1,0 +1,128 @@
+{
+  "@timestamp": "2026-12-17T09:00:00.000Z",
+  "policy_id": "policy-secret-delivery-0001",
+  "revision_idx": 3,
+  "coordinator_idx": 1,
+  "default_fleet_server": false,
+  "data": {
+    "id": "policy-secret-delivery-0001",
+    "revision": 3,
+    "agent": {"download": {"sourceURI": "https://artifacts.fake.example/downloads/"}, "features": {}, "protection": {"enabled": false}},
+    "fleet": {"hosts": ["https://fleet.fake.example:443"]},
+    "outputs": {"default": {"type": "elasticsearch", "hosts": ["https://es.fake.example:443"], "preset": "balanced"}},
+    "output_permissions": {"default": {"_elastic_agent_checks": {"cluster": ["monitor"]}}},
+    "inputs": [
+      {
+        "id": "aws-s3-cloudtrail-pp-secret-delivery-0001",
+        "name": "aws-1",
+        "revision": 1,
+        "type": "aws-s3",
+        "use_output": "default",
+        "package_policy_id": "pp-secret-delivery-0001",
+        "meta": {"package": {"name": "aws", "version": "3.9.0", "policy_template": "cloudtrail"}},
+        "data_stream": {"namespace": "default"},
+        "streams": [
+          {
+            "id": "aws-s3-aws.cloudtrail-pp-secret-delivery-0001",
+            "data_stream": {"type": "logs", "dataset": "aws.cloudtrail"},
+            "queue_url": "https://sqs.fake.example/000000000000/fake-queue",
+            "access_key_id": "$co.elastic.secret{fake-secret-id-s-0001}",
+            "secret_access_key": "$co.elastic.secret{fake-secret-id-a-0001}"
+          }
+        ]
+      },
+      {
+        "id": "aws-s3-guardduty-pp-secret-delivery-0001",
+        "name": "aws-1",
+        "revision": 1,
+        "type": "aws-s3",
+        "use_output": "default",
+        "package_policy_id": "pp-secret-delivery-0001",
+        "meta": {"package": {"name": "aws", "version": "3.9.0", "policy_template": "guardduty"}},
+        "data_stream": {"namespace": "default"},
+        "streams": [
+          {
+            "id": "aws-s3-aws.guardduty-pp-secret-delivery-0001",
+            "data_stream": {"type": "logs", "dataset": "aws.guardduty"},
+            "queue_url": "https://sqs.fake.example/000000000000/fake-guardduty-queue",
+            "access_key_id": "$co.elastic.secret{fake-secret-id-s-0001}",
+            "session_token": "$co.elastic.secret{fake-secret-id-v-0001}"
+          }
+        ]
+      }
+    ],
+    "secret_references": [
+      {"id": "fake-secret-id-s-0001"},
+      {"id": "fake-secret-id-a-0001"},
+      {"id": "fake-secret-id-b-0001"},
+      {"id": "fake-secret-id-v-0001"}
+    ]
+  },
+  "agentless_params": {
+    "params_version": 1,
+    "policy_id": "policy-secret-delivery-0001",
+    "revision": 3,
+    "package_policy_id": "pp-secret-delivery-0001",
+    "enabled": true,
+    "package": {"name": "aws", "version": "3.9.0"},
+    "namespace": "default",
+    "vars": {
+      "access_key_id": {"type": "password", "value": "$co.elastic.secret{fake-secret-id-s-0001}"}
+    },
+    "inputs": [
+      {
+        "type": "aws-s3",
+        "policy_template": "cloudtrail",
+        "enabled": true,
+        "use_output": "default",
+        "vars": {},
+        "streams": [
+          {
+            "id": "aws-s3-aws.cloudtrail-pp-secret-delivery-0001",
+            "enabled": true,
+            "data_stream": {"type": "logs", "dataset": "aws.cloudtrail"},
+            "vars": {
+              "queue_url": {"type": "text", "value": "https://sqs.fake.example/000000000000/fake-queue"},
+              "secret_access_key": {"type": "password", "value": "$co.elastic.secret{fake-secret-id-a-0001}"}
+            }
+          }
+        ]
+      },
+      {
+        "type": "aws-cloudwatch",
+        "policy_template": "cloudtrail",
+        "enabled": false,
+        "use_output": "default",
+        "vars": {
+          "api_key": {"type": "password", "value": "$co.elastic.secret{fake-secret-id-b-0001}"}
+        },
+        "streams": [
+          {
+            "id": "aws-cloudwatch-aws.cloudtrail-pp-secret-delivery-0001",
+            "enabled": false,
+            "data_stream": {"type": "logs", "dataset": "aws.cloudtrail"},
+            "vars": {"log_group_arn": {"type": "text"}}
+          }
+        ]
+      },
+      {
+        "type": "aws-s3",
+        "policy_template": "guardduty",
+        "enabled": true,
+        "use_output": "default",
+        "vars": {},
+        "streams": [
+          {
+            "id": "aws-s3-aws.guardduty-pp-secret-delivery-0001",
+            "enabled": true,
+            "data_stream": {"type": "logs", "dataset": "aws.guardduty"},
+            "vars": {
+              "queue_url": {"type": "text", "value": "https://sqs.fake.example/000000000000/fake-guardduty-queue"},
+              "session_token": {"type": "password", "value": "$co.elastic.secret{fake-secret-id-v-0001}"}
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
